@@ -1,0 +1,287 @@
+---
+Title: 'Thirst for Knowledge: Is There a Significant Association Between the Proportion
+  of Schools with Access to Drinking Water and National Youth Literacy Rates?'
+Author: "Hailey Jones"
+Date: "2025-11-28"
+Output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+```{r, chunk 1}
+## Installing packages and loading libraries
+pacman ::p_load(tidyverse, haven, multcomp, lmtest, VIM, dplyr, odds.n.ends, blorr, lmtest, car, broom, tidyverse, readr, jtools)
+
+```
+
+
+```{r, chunk 2}
+##Pulling in dataset
+sl_data <-
+  
+read_csv("C:\\Users\\21HJones\\OneDrive - Washington University in St. Louis\\Fifth Year 2025-2026\\Fall Semester\\Advanced Data Analysis\\Final Project\\Thirst for Knowledge 2 Dataset.csv")
+
+```
+
+```{r, chunk 3}
+##Getting head of dataframe
+
+head (sl_data)
+```
+
+```{r, chunk 4}
+## Renaming variables
+
+sl_data <-sl_data %>%
+  rename("YouthLiteracy" = 2, "BasicOrGreater"= 3,"SchoolAge_DC" = 4, "ChildLabor" = 5)
+
+head(sl_data)
+
+```
+
+
+```{r, chunk 5}
+
+table(sl_data$YouthLiteracy, useNA = "always")
+
+# Recoding youth literacy rates as high and low
+sl_data <- sl_data %>%
+  mutate(YouthLiteracy_binary = case_when(YouthLiteracy >= 87 ~ 1, TRUE ~ 0),
+                                    
+         YouthLiteracy_binary = factor(YouthLiteracy_binary, levels=c(0:1), labels=c("Low YL", "High YL"))) # make it a factor variable
+
+# Checking to make sure re-categorization worked
+table(sl_data$YouthLiteracy, sl_data$YouthLiteracy_binary, useNA = "always")
+
+```
+
+```{r, chunk 6}
+## Dropping NAs for youth literacy rates
+sl_data <- sl_data %>% 
+                drop_na(YouthLiteracy_binary)
+
+# Checking to make sure re-categorization worked
+table(sl_data$YouthLiteracy, sl_data$YouthLiteracy_binary)
+```
+
+```{r, chunk 7}
+
+## Rounding the values for service level to the nearest hundredth
+sl_data <- sl_data %>%
+  mutate (BasicOrGreater = round(BasicOrGreater, 2))
+
+## Checking to make sure this worked
+sl_data$BasicOrGreater
+
+
+```
+
+
+
+```{r, chunk 8}
+
+table(sl_data$BasicOrGreater, useNA = "always")
+
+## Making the service level variable categorical (2-level)
+
+sl_data <- sl_data %>%
+  mutate(BasicOrGreater_2L = case_when(BasicOrGreater >= 50 ~ 1, TRUE ~ 0),
+                                    
+         BasicOrGreater_2L = factor(BasicOrGreater_2L, levels=c(0:1), labels=c("Fewer with Basic SL", "Greater with Basic SL"))) # make it a factor variable, 
+
+## Fewer Basic SL - fewer than half of a country's schools with basic service level of drinking water; Greater with Basic SL - greater than half of a country's schools with basic service level of drinking water
+
+# Checking to make sure re-categorization worked
+table(sl_data$BasicOrGreater, sl_data$BasicOrGreater_2L, useNA = "always")
+
+```
+
+```{r, chunk 9}
+
+## Dropping NAs for service level of drinking water
+sl_data <- sl_data %>% 
+                drop_na(BasicOrGreater_2L)
+
+# Checking to make sure re-categorization worked
+table(sl_data$BasicOrGreater, sl_data$BasicOrGreater_2L)
+
+```
+
+
+```{r, chunk 10}
+##Making a categorical variable for school age digital connectivity
+
+table(sl_data$YouthLiteracy, useNA = "always")
+
+# Recoding youth literacy rates as high and low
+sl_data <- sl_data %>%
+  mutate(DC_binary = case_when(SchoolAge_DC >= 33 ~ 1, TRUE ~ 0),
+                                    
+         DC_binary = factor(DC_binary, levels=c(0:1), labels=c("Low DC", "High DC"))) # make it a factor variable
+
+# Checking to make sure re-categorization worked
+table(sl_data$SchoolAge_DC, sl_data$DC_binary, useNA = "always")
+
+```
+
+```{r, chunk 11}
+
+## Checking number of cases in each strata to ensure there are enough cases for analysis
+
+table(sl_data$YouthLiteracy_binary, sl_data$BasicOrGreater_2L, sl_data$DC_binary)
+
+```
+## Becasue there are so few cases in each strata, it will be difficult to develop a good model. Service level of drinking water and youth literacy are the variables of interest, so the strata for digital connectivity will be removed.
+
+```{r, chunk 12}
+##Removing strata for digital connectivity.
+
+sl_data$DC_binary <- NULL
+
+```
+
+```{r, chunk 13}
+## Checking number of cases without stratifying across digital connectivity
+
+table(sl_data$YouthLiteracy_binary, sl_data$BasicOrGreater_2L)
+
+```
+## There are many more "Greather with Basic SL" countries with higher youth literacy rates than any other category.
+
+```{r, chunk 14}
+## Making a box plot to see if there are any differences in the distributions of each category.
+ ggplot(sl_data, aes(x = BasicOrGreater_2L, y = YouthLiteracy, fill = BasicOrGreater_2L)) +
+      geom_boxplot() +
+      labs(x = "Schools with at Least Basic Drinking Water (%)", y = "Youth Literacy Rates") +
+      theme_bw()
+
+```
+
+## Based on this box plot, countries with more than 50% of schools having at least basic drinking water tend to have higher youth literacy rates than countries with fewer than 50% of schools having at least basic drinking water.
+
+```{r, chunk 15}
+##Testing linearity assumption of percentage of schools with at least basic drinking water using Box Tidwell
+
+##Creating a term to test linearity
+sl_data <- sl_data %>%
+  mutate(BasicOrGreater.times.logBasicOrGreater = BasicOrGreater * log(BasicOrGreater))
+
+##Box Tidwell test
+model1 <- glm(YouthLiteracy_binary ~ BasicOrGreater + BasicOrGreater.times.logBasicOrGreater, data=sl_data, family="binomial")
+
+summary(model1)
+
+```
+## Interpretation: The interaction term is not statistically signficant (p > 0.05). This means that the Box-Tidwell test is not violated; therefore, BasicOrGreater can be used as a continous linear predictor in the model.
+
+
+```{r, chunk 16}
+##Running a unadjusted logistic model for service level as a continuous variable.
+
+model2<- glm(YouthLiteracy_binary ~ BasicOrGreater, data=sl_data, family="binomial")
+
+##Getting log results
+summary(model2) 
+
+# Getting OR results
+odds.n.ends(model2) 
+
+```
+## Interpretation: For every unit increase in the percentage of a country's schools with at least basic drinking, the youth literacy rate increases by 12% (95% CI 1.06-1.21).
+
+## Many of the countries in this sample had missing data for school-age digital connectivity and child labor rates. The above model was run to provide context, using a larger sample size, for the relationship between the percerntage of a country's schools with basic or greater drinking water and its youth literacy rates. However, a second sample -- removing countries without complete data -- will be used for further analysis.
+
+```{r, chunk 17}
+##Removing any countries that do not have data points for all variables
+
+sl_data_ex <- sl_data %>%
+    drop_na(SchoolAge_DC, ChildLabor)
+
+```
+
+
+```{r, chunk 18}
+##Seeing how what percentage of countries were removed
+
+100 - nrow(sl_data_ex)/nrow(sl_data) * 100
+```
+
+```{r, chunk 19}
+## Getting a model that uses smaller sample size
+model2_ex<- glm(YouthLiteracy_binary ~ BasicOrGreater, data=sl_data_ex, family="binomial")
+
+##Getting log results
+summary(model2_ex) 
+
+# Getting OR results
+odds.n.ends(model2_ex) 
+
+```
+
+## There is a change in odds ratio when the sample size decreases - Interpretation: For every unit increase in the percentage of a country's schools with at least basic water, the youth literacy rate increases by 17% (95% CI 1.05-1.51).
+
+```{r, chunk 20}
+## Adjusting for school-age digital connectivity
+
+# Adjusting for income; running model and getting results
+model3 <- glm(YouthLiteracy_binary ~  BasicOrGreater + SchoolAge_DC, data= sl_data_ex, family="binomial")
+
+odds.n.ends(model3)
+
+# Comparing coefficients between models2_ex and model 3
+compareCoefs(model2_ex, model3)
+
+
+```
+
+```{r, chunk 21}
+##Checking for multicollinearity
+
+vif(model3)
+
+
+```
+##Interpretation: This VIF is close to 1; there is no multicollinearity between the percentage of a country's schools with at least basic drinking water and its school-age digital connectivity. 
+
+
+## Interpreation: Adjusting for school-age digital connectivity does not significantly improve model prediction.
+
+
+```{r, chunk 22}
+##Adjusting for child labor rates instead of digital connectivity
+model4 <- glm(YouthLiteracy_binary ~  BasicOrGreater + ChildLabor + SchoolAge_DC, data= sl_data_ex, family="binomial", 
+              control = list(maxit=100))
+
+odds.n.ends(model4)
+
+## Comparing coefficients between model2_ex and model 4
+compareCoefs(model2_ex, model4)
+
+summary(model4)
+
+
+```
+## Adding child labor to the model with school-age digital connectivity results in complete separation. This may be due to small sample size. This model is not useful for prediction.
+
+
+```{r, chunk 23}
+##Checking for multicollinearity
+
+vif(model4)
+
+
+```
+## There is also mutlicollinearity; therefore, child labor will be removed from the model.
+
+```{r, chunk 24}
+
+##Determining fit of model 3 using log likelihood test
+
+lrtest(model2_ex, model3)
+
+```
+## Interpretation: This does not signficantly improve model fit, so school-age digital connectivity doesn't need to be included.
